@@ -1,0 +1,80 @@
+name: macOS Terminal Fix
+run-name: macOS terminal fix (${{ github.sha }})
+on:
+  push:
+    branches: [macos-terminal-fix]
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-terminal-fix-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            node-sidecar/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          cache-bin: false
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify renderer and clipboard bridge
+        run: |
+          pnpm exec tsc --noEmit --pretty false
+          pnpm run compile
+          pnpm run test:host-api
+      - name: Prepare bundled runtimes
+        run: pnpm run prepare:tauri-bundle:ci:all-in-one
+      - name: Verify Rust
+        run: |
+          pnpm run check:tauri-rust
+          cargo test --manifest-path src-tauri/Cargo.toml --lib commands::clipboard::tests
+      - name: Configure personal test build
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          writeFileSync('src-tauri/tauri.personal-test.conf.json', JSON.stringify({
+            version: '3.2.19-terminal-fix',
+            bundle: {
+              createUpdaterArtifacts: false,
+              macOS: { signingIdentity: '-', hardenedRuntime: false }
+            }
+          }));
+          JS
+      - name: Build Apple Silicon app
+        run: >-
+          pnpm exec tauri build
+          --config src-tauri/tauri.all-in-one.conf.json
+          --config src-tauri/tauri.personal-test.conf.json
+          --bundles app
+      - name: Verify signature and archive
+        run: |
+          codesign --verify --deep --strict --verbose=2 src-tauri/target/release/bundle/macos/BetterAgentTerminal.app
+          ditto -c -k --sequesterRsrc --keepParent src-tauri/target/release/bundle/macos/BetterAgentTerminal.app BetterAgentTerminal-macOS-arm64-terminal-fix.zip
+          shasum -a 256 BetterAgentTerminal-macOS-arm64-terminal-fix.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BetterAgentTerminal-macOS-arm64-terminal-fix
+          path: |
+            BetterAgentTerminal-macOS-arm64-terminal-fix.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -573,6 +573,7 @@ function createTauriHost(): BatAppAPI {
       selectFiles: () => getInvoke()<string[]>('dialog_select_files'),
     },
     clipboard: {
+      readText: () => getInvoke()<string>('clipboard_read_text'),
       writeText: (text: string) => getInvoke()<boolean>('clipboard_write_text', { text }),
       saveImage: () => getInvoke()<string | null>('clipboard_save_image'),
       writeImage: (filePath: string) => getInvoke()<boolean>('clipboard_write_image', { filePath }),

@@ -66,6 +66,7 @@ async function run() {
       if (cmd === 'dialog_select_images') return ['C:/picked/a.png'] as unknown as T
       if (cmd === 'clipboard_save_image') return '/tmp/bat-clipboard-1.png' as unknown as T
       if (cmd === 'clipboard_write_image') return true as unknown as T
+      if (cmd === 'clipboard_read_text') return 'native clipboard' as unknown as T
       if (cmd === 'clipboard_write_text') return true as unknown as T
       if (cmd === 'fs_home') return '/home/me' as unknown as T
       if (cmd === 'fs_readdir') return [{ name: 'src', path: '/x/src', isDirectory: true }] as unknown as T
@@ -324,6 +325,7 @@ async function run() {
     const images = await mod.host.dialog.selectImages()
     assert.deepEqual(images, ['C:/picked/a.png'])
 
+    assert.equal(await mod.host.clipboard.readText(), 'native clipboard')
     const wrote = await mod.host.clipboard.writeText('hello clipboard')
     assert.equal(wrote, true)
     assert.equal(await mod.host.clipboard.saveImage(), '/tmp/bat-clipboard-1.png')
@@ -759,6 +761,7 @@ async function run() {
       { cmd: 'dialog_select_folder', args: undefined },
       { cmd: 'dialog_select_files', args: undefined },
       { cmd: 'dialog_select_images', args: undefined },
+      { cmd: 'clipboard_read_text', args: undefined },
       { cmd: 'clipboard_write_text', args: { text: 'hello clipboard' } },
       { cmd: 'clipboard_save_image', args: undefined },
       { cmd: 'clipboard_write_image', args: { filePath: '/tmp/bat-clipboard-1.png' } },
