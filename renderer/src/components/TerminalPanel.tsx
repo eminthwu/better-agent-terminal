@@ -1,4 +1,4 @@
-import { host, parseWindowsBuildNumber, type TerminalViewportState } from '../host-api'
+import { host, isTauri, parseWindowsBuildNumber, type TerminalViewportState } from '../host-api'
 import { useEffect, useRef, useState, memo, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Terminal, type ILink } from '@xterm/xterm'
@@ -330,7 +330,12 @@ export const TerminalPanel = memo(function TerminalPanel({
 
   const handlePasteFromClipboard = async ({ textOnly = false }: { textOnly?: boolean } = {}) => {
     dlog(`[paste-clipboard] start textOnly=${textOnly} supportsImage=${supportsImagePaste} terminal=${terminalId}`)
-    if (!textOnly && supportsImagePaste) {
+    // WebKit's async clipboard API can display a Paste permission popover.
+    // Desktop clipboard access goes through the native host instead.
+    if (isTauri() && !textOnly && supportsImagePaste) {
+      if (await handlePasteImage()) return
+    }
+    if (!isTauri() && !textOnly && supportsImagePaste) {
       try {
         const items = await navigator.clipboard.read()
         const types = items.flatMap(item => item.types)
@@ -347,7 +352,9 @@ export const TerminalPanel = memo(function TerminalPanel({
     }
 
     try {
-      const text = await navigator.clipboard.readText()
+      const text = isTauri()
+        ? await host.clipboard.readText()
+        : await navigator.clipboard.readText()
       if (text) {
         await handlePasteText(text)
       }

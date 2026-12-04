@@ -1,6 +1,7 @@
 // clipboard:* — local OS clipboard bridge.
 //
 // Renderer-facing host methods:
+//   clipboard.readText()       -> Promise<string>
 //   clipboard.writeText(text)  -> Promise<boolean>
 //   clipboard.saveImage()      -> Promise<string|null>
 //   clipboard.writeImage(file) -> Promise<boolean>
@@ -15,6 +16,13 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 #[derive(Debug, Serialize)]
 pub struct CommandError {
     message: String,
+}
+
+#[tauri::command]
+pub fn clipboard_read_text(app: tauri::AppHandle) -> Result<String, CommandError> {
+    app.clipboard().read_text().map_err(|e| CommandError {
+        message: e.to_string(),
+    })
 }
 
 #[tauri::command]
