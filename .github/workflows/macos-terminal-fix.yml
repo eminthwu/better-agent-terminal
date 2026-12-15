@@ -35,6 +35,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
           cache-bin: false
+          cache-on-failure: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify renderer and clipboard bridge
@@ -72,7 +73,7 @@ jobs:
           node --input-type=module <<'JS'
           import { writeFileSync } from 'node:fs';
           writeFileSync('src-tauri/tauri.personal-test.conf.json', JSON.stringify({
-            version: '3.2.19-terminal-fix',
+            version: '3.2.21-terminal-fix',
             bundle: {
               createUpdaterArtifacts: false,
               macOS: { signingIdentity: '-', hardenedRuntime: false }
@@ -88,11 +89,11 @@ jobs:
           --bundles app
       - name: Verify Apple Silicon architecture
         run: |
-          lipo -verify_arch arm64 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/BetterAgentTerminal.app/Contents/MacOS/BetterAgentTerminal
-          lipo -verify_arch arm64 codex-runtime/bin/codex
-          lipo -verify_arch arm64 codex-runtime/bin/codex-code-mode-host
-          lipo -verify_arch arm64 node-sidecar/runtime/darwin-aarch64/bin/node
-          lipo -verify_arch arm64 node-sidecar/dist-node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude
+          lipo src-tauri/target/aarch64-apple-darwin/release/bundle/macos/BetterAgentTerminal.app/Contents/MacOS/BetterAgentTerminal -verify_arch arm64
+          lipo codex-runtime/bin/codex -verify_arch arm64
+          lipo codex-runtime/bin/codex-code-mode-host -verify_arch arm64
+          lipo node-sidecar/runtime/darwin-aarch64/bin/node -verify_arch arm64
+          lipo node-sidecar/dist-node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude -verify_arch arm64
       - name: Verify signature and archive
         run: |
           codesign --verify --deep --strict --verbose=2 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/BetterAgentTerminal.app
