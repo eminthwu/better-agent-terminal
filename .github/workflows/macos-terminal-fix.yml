@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     env:
       CARGO_INCREMENTAL: '0'
@@ -29,6 +29,8 @@ jobs:
             pnpm-lock.yaml
             node-sidecar/pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
@@ -41,7 +43,26 @@ jobs:
           pnpm run compile
           pnpm run test:host-api
       - name: Prepare bundled runtimes
-        run: pnpm run prepare:tauri-bundle:ci:all-in-one
+        run: |
+          node scripts/prepare-tauri-bundle-mode.mjs --mode=all-in-one
+          node scripts/fetch-node-runtime.mjs --target=darwin-aarch64
+          pnpm run sync:runtime-catalog
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'node-sidecar/package.json';
+          const pkg = JSON.parse(readFileSync(path, 'utf8'));
+          pkg.pnpm = { ...pkg.pnpm, supportedArchitectures: { os: ['darwin'], cpu: ['x64', 'arm64'] } };
+          writeFileSync(path, JSON.stringify(pkg, null, 2));
+          JS
+          pnpm --dir node-sidecar install --frozen-lockfile --prefer-offline
+          node scripts/prune-node-sidecar-modules.mjs --platform=darwin --arch=arm64
+          pnpm run build:tauri-sidecar
+          node --input-type=module <<'JS'
+          import { prepareTauriSidecarNodeModules } from './scripts/prepare-tauri-sidecar-node-modules.mjs';
+          import { prepareTauriCodexRuntime } from './scripts/prepare-tauri-codex-runtime.mjs';
+          await prepareTauriSidecarNodeModules({ platform: 'darwin', arch: 'arm64' });
+          await prepareTauriCodexRuntime({ platform: 'darwin', arch: 'arm64' });
+          JS
       - name: Verify Rust
         run: |
           pnpm run check:tauri-rust
@@ -61,13 +82,21 @@ jobs:
       - name: Build Apple Silicon app
         run: >-
           pnpm exec tauri build
+          --target aarch64-apple-darwin
           --config src-tauri/tauri.all-in-one.conf.json
           --config src-tauri/tauri.personal-test.conf.json
           --bundles app
+      - name: Verify Apple Silicon architecture
+        run: |
+          lipo -verify_arch arm64 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/BetterAgentTerminal.app/Contents/MacOS/BetterAgentTerminal
+          lipo -verify_arch arm64 codex-runtime/bin/codex
+          lipo -verify_arch arm64 codex-runtime/bin/codex-code-mode-host
+          lipo -verify_arch arm64 node-sidecar/runtime/darwin-aarch64/bin/node
+          lipo -verify_arch arm64 node-sidecar/dist-node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude
       - name: Verify signature and archive
         run: |
-          codesign --verify --deep --strict --verbose=2 src-tauri/target/release/bundle/macos/BetterAgentTerminal.app
-          ditto -c -k --sequesterRsrc --keepParent src-tauri/target/release/bundle/macos/BetterAgentTerminal.app BetterAgentTerminal-macOS-arm64-terminal-fix.zip
+          codesign --verify --deep --strict --verbose=2 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/BetterAgentTerminal.app
+          ditto -c -k --sequesterRsrc --keepParent src-tauri/target/aarch64-apple-darwin/release/bundle/macos/BetterAgentTerminal.app BetterAgentTerminal-macOS-arm64-terminal-fix.zip
           shasum -a 256 BetterAgentTerminal-macOS-arm64-terminal-fix.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
